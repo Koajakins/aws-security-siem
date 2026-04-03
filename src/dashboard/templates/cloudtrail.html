@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudTrail Activity - AWS Security Observatory</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f1419;
+            color: #ffffff;
+            line-height: 1.6;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
+            padding: 1rem 2rem;
+            border-bottom: 2px solid #2d3748;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .header h1 {
+            color: #4fd1c7;
+            font-size: 2rem;
+            font-weight: 300;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .nav-link {
+            color: #a0aec0;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+        
+        .nav-link:hover, .nav-link.active {
+            background: #2d3748;
+            color: #4fd1c7;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .filters-section {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            border: 1px solid #4a5568;
+        }
+        
+        .filters-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .filter-group label {
+            color: #4fd1c7;
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+        
+        .filter-input {
+            background: #2d3748;
+            border: 1px solid #4a5568;
+            border-radius: 6px;
+            padding: 0.75rem;
+            color: #ffffff;
+            font-size: 0.9rem;
+        }
+        
+        .filter-input:focus {
+            outline: none;
+            border-color: #4fd1c7;
+            box-shadow: 0 0 0 2px rgba(79, 209, 199, 0.2);
+        }
+        
+        .filter-actions {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #4fd1c7 0%, #38b2ac 100%);
+            color: #1a202c;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            font-size: 0.9rem;
+        }
+        
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(79, 209, 199, 0.3);
+        }
+        
+        .btn-secondary {
+            background: #4a5568;
+            color: #ffffff;
+        }
+        
+        .btn-secondary:hover {
+            background: #718096;
+            box-shadow: 0 4px 12px rgba(74, 85, 104, 0.3);
+        }
+        
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .summary-card {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+        }
+        
+        .summary-title {
+            color: #4fd1c7;
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            font-weight: 600;
+        }
+        
+        .summary-list {
+            list-style: none;
+        }
+        
+        .summary-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #2d3748;
+        }
+        
+        .summary-item:last-child {
+            border-bottom: none;
+        }
+        
+        .summary-name {
+            color: #e2e8f0;
+            font-size: 0.9rem;
+        }
+        
+        .summary-count {
+            background: #4fd1c7;
+            color: #1a202c;
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        
+        .events-section {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .section-title {
+            color: #4fd1c7;
+            font-size: 1.5rem;
+        }
+        
+        .pagination-info {
+            color: #a0aec0;
+            font-size: 0.9rem;
+        }
+        
+        .events-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+            table-layout: fixed;
+        }
+        
+        .events-table th {
+            background: #2d3748;
+            color: #4fd1c7;
+            padding: 1rem;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 2px solid #4a5568;
+        }
+        
+        .events-table th:nth-child(1) { width: 15%; } /* Time */
+        .events-table th:nth-child(2) { width: 12%; } /* User */
+        .events-table th:nth-child(3) { width: 20%; } /* Event */
+        .events-table th:nth-child(4) { width: 18%; } /* Source */
+        .events-table th:nth-child(5) { width: 15%; } /* Source IP */
+        .events-table th:nth-child(6) { width: 10%; } /* Region */
+        
+        .events-table td {
+            padding: 1rem;
+            border-bottom: 1px solid #2d3748;
+            color: #e2e8f0;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            max-width: 0;
+        }
+        
+        .events-table tr:hover {
+            background: #2d3748;
+        }
+        
+        .event-time {
+            color: #4fd1c7;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+        }
+        
+        .event-user {
+            color: #ed8936;
+            font-weight: 600;
+        }
+        
+        .event-name {
+            color: #48bb78;
+            font-weight: 500;
+        }
+        
+        .event-source {
+            color: #9f7aea;
+            font-size: 0.85rem;
+        }
+        
+        .event-ip {
+            color: #f56565;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+        }
+        
+        .event-details {
+            background: #2d3748;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+            color: #e2e8f0;
+            border-left: 4px solid #4fd1c7;
+        }
+        
+        .detail-section {
+            margin-bottom: 1.5rem;
+        }
+        
+        .detail-section:last-child {
+            margin-bottom: 0;
+        }
+        
+        .detail-item {
+            display: flex;
+            margin-bottom: 0.75rem;
+            align-items: flex-start;
+        }
+        
+        .detail-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .detail-label {
+            color: #4fd1c7;
+            font-weight: 600;
+            min-width: 120px;
+            flex-shrink: 0;
+            margin-right: 1rem;
+        }
+        
+        .detail-value {
+            color: #e2e8f0;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            line-height: 1.4;
+        }
+        
+        .json-content {
+            background: #1a202c;
+            border: 1px solid #4a5568;
+            border-radius: 6px;
+            padding: 1rem;
+            margin-top: 0.75rem;
+            max-height: 250px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            color: #a0aec0;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .pagination button {
+            background: #4a5568;
+            color: #ffffff;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .pagination button:hover:not(:disabled) {
+            background: #718096;
+        }
+        
+        .pagination button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #4fd1c7;
+            padding: 2rem;
+        }
+        
+        .error {
+            background: #742a2a;
+            color: #fed7d7;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        
+        .expandable {
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        
+        .expandable:hover {
+            background: #2d3748;
+        }
+        
+        .details-row {
+            transition: all 0.3s ease;
+        }
+        
+        .chart-container {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+            margin-bottom: 2rem;
+        }
+        
+        .chart-title {
+            color: #4fd1c7;
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 1rem;
+            }
+            
+            .filters-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .summary-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .events-table {
+                font-size: 0.8rem;
+            }
+            
+            .events-table th,
+            .events-table td {
+                padding: 0.5rem;
+            }
+            
+            /* Stack table columns on mobile */
+            .events-table th:nth-child(4),
+            .events-table th:nth-child(5),
+            .events-table th:nth-child(6),
+            .events-table td:nth-child(4),
+            .events-table td:nth-child(5),
+            .events-table td:nth-child(6) {
+                display: none;
+            }
+            
+            .event-details {
+                font-size: 0.7rem;
+                padding: 0.75rem;
+            }
+            
+            .json-content {
+                font-size: 0.65rem;
+                max-height: 150px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .events-table th:nth-child(3),
+            .events-table td:nth-child(3) {
+                display: none;
+            }
+            
+            .events-table th:nth-child(1) { width: 40%; }
+            .events-table th:nth-child(2) { width: 60%; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📊 CloudTrail Activity Monitor</h1>
+        <div class="nav-links">
+            <a href="/" class="nav-link">Dashboard</a>
+            <a href="/cloudtrail" class="nav-link active">CloudTrail</a>
+        </div>
+    </div>
+    
+    <div class="container">
+        <!-- Filters Section -->
+        <div class="filters-section">
+            <div class="filters-grid">
+                <div class="filter-group">
+                    <label for="userFilter">Filter by User</label>
+                    <input type="text" id="userFilter" class="filter-input" placeholder="Enter username...">
+                </div>
+                <div class="filter-group">
+                    <label for="eventFilter">Filter by Event</label>
+                    <input type="text" id="eventFilter" class="filter-input" placeholder="Enter event name...">
+                </div>
+                <div class="filter-group">
+                    <label for="ipFilter">Filter by Source IP</label>
+                    <input type="text" id="ipFilter" class="filter-input" placeholder="Enter IP address...">
+                </div>
+                <div class="filter-group">
+                    <label for="hoursFilter">Time Range (hours)</label>
+                    <select id="hoursFilter" class="filter-input">
+                        <option value="1">Last 1 hour</option>
+                        <option value="6">Last 6 hours</option>
+                        <option value="24" selected>Last 24 hours</option>
+                        <option value="72">Last 3 days</option>
+                        <option value="168">Last 7 days</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button class="btn" onclick="applyFilters()">🔍 Apply Filters</button>
+                <button class="btn btn-secondary" onclick="clearFilters()">🗑️ Clear</button>
+                <button class="btn btn-secondary" onclick="refreshData()">🔄 Refresh</button>
+            </div>
+        </div>
+        
+        <!-- Activity Chart -->
+        <div class="chart-container">
+            <div class="chart-title">Activity Timeline (Last 24 Hours)</div>
+            <div id="activityChart"></div>
+        </div>
+        
+        <!-- Summary Cards -->
+        <div class="summary-grid" id="summaryGrid">
+            <div class="summary-card">
+                <div class="summary-title">Top Users</div>
+                <ul class="summary-list" id="topUsers">
+                    <li class="loading">Loading...</li>
+                </ul>
+            </div>
+            <div class="summary-card">
+                <div class="summary-title">Top Events</div>
+                <ul class="summary-list" id="topEvents">
+                    <li class="loading">Loading...</li>
+                </ul>
+            </div>
+            <div class="summary-card">
+                <div class="summary-title">Top Source IPs</div>
+                <ul class="summary-list" id="topSourceIPs">
+                    <li class="loading">Loading...</li>
+                </ul>
+            </div>
+            <div class="summary-card">
+                <div class="summary-title">Top Event Sources</div>
+                <ul class="summary-list" id="topEventSources">
+                    <li class="loading">Loading...</li>
+                </ul>
+            </div>
+        </div>
+        
+        <!-- Events Table -->
+        <div class="events-section">
+            <div class="section-header">
+                <h2 class="section-title">CloudTrail Events</h2>
+                <div class="pagination-info" id="paginationInfo">Loading...</div>
+            </div>
+            
+            <div id="eventsContainer">
+                <div class="loading">Loading CloudTrail events...</div>
+            </div>
+            
+            <div class="pagination" id="pagination" style="display: none;">
+                <button id="prevBtn" onclick="previousPage()">← Previous</button>
+                <span id="pageInfo">Page 1</span>
+                <button id="nextBtn" onclick="nextPage()">Next →</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Global state
+        let currentPage = 0;
+        let pageSize = 50;
+        let totalEvents = 0;
+        let currentFilters = {};
+        
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSummaryData();
+            loadEvents();
+        });
+        
+        async function loadSummaryData() {
+            try {
+                const response = await fetch('/api/cloudtrail/summary');
+                const summary = await response.json();
+                
+                updateSummaryCards(summary);
+                updateActivityChart(summary.activity_by_hour || []);
+                
+            } catch (error) {
+                console.error('Failed to load summary data:', error);
+                showError('Failed to load summary data');
+            }
+        }
+        
+        function updateSummaryCards(summary) {
+            // Top Users
+            const topUsers = document.getElementById('topUsers');
+            if (summary.top_users && summary.top_users.length > 0) {
+                topUsers.innerHTML = summary.top_users.map(user => `
+                    <li class="summary-item">
+                        <span class="summary-name">${user.user}</span>
+                        <span class="summary-count">${user.count}</span>
+                    </li>
+                `).join('');
+            } else {
+                topUsers.innerHTML = '<li class="summary-item"><span class="summary-name">No data available</span></li>';
+            }
+            
+            // Top Events
+            const topEvents = document.getElementById('topEvents');
+            if (summary.top_events && summary.top_events.length > 0) {
+                topEvents.innerHTML = summary.top_events.map(event => `
+                    <li class="summary-item">
+                        <span class="summary-name">${event.event}</span>
+                        <span class="summary-count">${event.count}</span>
+                    </li>
+                `).join('');
+            } else {
+                topEvents.innerHTML = '<li class="summary-item"><span class="summary-name">No data available</span></li>';
+            }
+            
+            // Top Source IPs
+            const topSourceIPs = document.getElementById('topSourceIPs');
+            if (summary.top_source_ips && summary.top_source_ips.length > 0) {
+                topSourceIPs.innerHTML = summary.top_source_ips.map(ip => `
+                    <li class="summary-item">
+                        <span class="summary-name">${ip.ip}</span>
+                        <span class="summary-count">${ip.count}</span>
+                    </li>
+                `).join('');
+            } else {
+                topSourceIPs.innerHTML = '<li class="summary-item"><span class="summary-name">No data available</span></li>';
+            }
+            
+            // Top Event Sources
+            const topEventSources = document.getElementById('topEventSources');
+            if (summary.top_event_sources && summary.top_event_sources.length > 0) {
+                topEventSources.innerHTML = summary.top_event_sources.map(source => `
+                    <li class="summary-item">
+                        <span class="summary-name">${source.source}</span>
+                        <span class="summary-count">${source.count}</span>
+                    </li>
+                `).join('');
+            } else {
+                topEventSources.innerHTML = '<li class="summary-item"><span class="summary-name">No data available</span></li>';
+            }
+        }
+        
+        function updateActivityChart(activityData) {
+            if (!activityData || activityData.length === 0) {
+                document.getElementById('activityChart').innerHTML = '<div style="text-align: center; color: #a0aec0; padding: 2rem;">No activity data available</div>';
+                return;
+            }
+            
+            // Fill in missing hours with 0
+            const hours = Array.from({length: 24}, (_, i) => i);
+            const chartData = hours.map(hour => {
+                const found = activityData.find(item => item.hour === hour);
+                return {
+                    hour: hour,
+                    count: found ? found.count : 0
+                };
+            });
+            
+            const trace = {
+                x: chartData.map(item => `${item.hour}:00`),
+                y: chartData.map(item => item.count),
+                type: 'bar',
+                marker: {
+                    color: '#4fd1c7',
+                    opacity: 0.8
+                },
+                hovertemplate: 'Hour: %{x}<br>Events: %{y}<extra></extra>'
+            };
+            
+            const layout = {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                font: { color: '#ffffff' },
+                xaxis: { 
+                    color: '#ffffff',
+                    title: 'Hour of Day'
+                },
+                yaxis: { 
+                    color: '#ffffff',
+                    title: 'Number of Events'
+                },
+                margin: { t: 20, r: 20, b: 60, l: 60 }
+            };
+            
+            Plotly.newPlot('activityChart', [trace], layout, {displayModeBar: false});
+        }
+        
+        async function loadEvents() {
+            try {
+                const params = new URLSearchParams({
+                    limit: pageSize,
+                    offset: currentPage * pageSize,
+                    ...currentFilters
+                });
+                
+                const response = await fetch(`/api/cloudtrail?${params}`);
+                const data = await response.json();
+                
+                totalEvents = data.total;
+                updateEventsTable(data.events);
+                updatePagination();
+                
+            } catch (error) {
+                console.error('Failed to load events:', error);
+                showError('Failed to load CloudTrail events');
+            }
+        }
+        
+        function updateEventsTable(events) {
+            const container = document.getElementById('eventsContainer');
+            
+            if (!events || events.length === 0) {
+                container.innerHTML = '<div class="loading">No CloudTrail events found</div>';
+                return;
+            }
+            
+            const tableHtml = `
+                <table class="events-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>User</th>
+                            <th>Event</th>
+                            <th>Source</th>
+                            <th>Source IP</th>
+                            <th>Region</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${events.map((event, index) => `
+                            <tr class="expandable" onclick="toggleEventDetails(${index})" title="Click to expand details">
+                                <td class="event-time">${formatDateTime(event.event_time)}</td>
+                                <td class="event-user">${event.user_name || 'N/A'}</td>
+                                <td class="event-name">${event.event_name || 'N/A'}</td>
+                                <td class="event-source">${event.event_source || 'N/A'}</td>
+                                <td class="event-ip">${event.source_ip || 'N/A'}</td>
+                                <td>${event.aws_region || 'N/A'} <span style="float: right; color: #4fd1c7;">▼</span></td>
+                            </tr>
+                            <tr id="details-${index}" class="details-row" style="display: none;">
+                                <td colspan="6">
+                                    <div class="event-details">
+                                        <div class="detail-section">
+                                            <div class="detail-item">
+                                                <span class="detail-label">User Agent:</span>
+                                                <span class="detail-value">${event.user_agent || 'N/A'}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Resources:</span>
+                                                <span class="detail-value">${formatResources(event.resources)}</span>
+                                            </div>
+                                        </div>
+                                        <div class="detail-section">
+                                            <div class="detail-label">CloudTrail Event Details:</div>
+                                            <div class="json-content">${formatJSON(event.cloud_trail_event)}</div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+            
+            container.innerHTML = tableHtml;
+        }
+        
+        function toggleEventDetails(index) {
+            const detailsRow = document.getElementById(`details-${index}`);
+            const expandRow = detailsRow.previousElementSibling;
+            const arrow = expandRow.querySelector('span[style*="float: right"]');
+            
+            if (detailsRow.style.display === 'none') {
+                detailsRow.style.display = 'table-row';
+                if (arrow) arrow.innerHTML = '▲';
+                expandRow.style.backgroundColor = '#2d3748';
+            } else {
+                detailsRow.style.display = 'none';
+                if (arrow) arrow.innerHTML = '▼';
+                expandRow.style.backgroundColor = '';
+            }
+        }
+        
+        function updatePagination() {
+            const totalPages = Math.ceil(totalEvents / pageSize);
+            const currentPageNum = currentPage + 1;
+            
+            document.getElementById('paginationInfo').textContent = 
+                `Showing ${currentPage * pageSize + 1}-${Math.min((currentPage + 1) * pageSize, totalEvents)} of ${totalEvents} events`;
+            
+            document.getElementById('pageInfo').textContent = `Page ${currentPageNum} of ${totalPages}`;
+            
+            document.getElementById('prevBtn').disabled = currentPage === 0;
+            document.getElementById('nextBtn').disabled = currentPage >= totalPages - 1;
+            
+            document.getElementById('pagination').style.display = totalEvents > pageSize ? 'flex' : 'none';
+        }
+        
+        function previousPage() {
+            if (currentPage > 0) {
+                currentPage--;
+                loadEvents();
+            }
+        }
+        
+        function nextPage() {
+            const totalPages = Math.ceil(totalEvents / pageSize);
+            if (currentPage < totalPages - 1) {
+                currentPage++;
+                loadEvents();
+            }
+        }
+        
+        function applyFilters() {
+            currentFilters = {};
+            
+            const userFilter = document.getElementById('userFilter').value.trim();
+            const eventFilter = document.getElementById('eventFilter').value.trim();
+            const ipFilter = document.getElementById('ipFilter').value.trim();
+            const hoursFilter = document.getElementById('hoursFilter').value;
+            
+            if (userFilter) currentFilters.user = userFilter;
+            if (eventFilter) currentFilters.event = eventFilter;
+            if (ipFilter) currentFilters.source_ip = ipFilter;
+            if (hoursFilter) currentFilters.hours = hoursFilter;
+            
+            currentPage = 0;
+            loadEvents();
+            loadSummaryData();
+        }
+        
+        function clearFilters() {
+            document.getElementById('userFilter').value = '';
+            document.getElementById('eventFilter').value = '';
+            document.getElementById('ipFilter').value = '';
+            document.getElementById('hoursFilter').value = '24';
+            
+            currentFilters = {};
+            currentPage = 0;
+            loadEvents();
+            loadSummaryData();
+        }
+        
+        function refreshData() {
+            loadSummaryData();
+            loadEvents();
+        }
+        
+        function formatDateTime(dateString) {
+            if (!dateString) return 'N/A';
+            try {
+                const date = new Date(dateString);
+                return date.toLocaleString();
+            } catch (e) {
+                return dateString;
+            }
+        }
+        
+        function formatJSON(jsonString) {
+            if (!jsonString) return 'N/A';
+            try {
+                const obj = JSON.parse(jsonString);
+                return JSON.stringify(obj, null, 2);
+            } catch (e) {
+                return jsonString;
+            }
+        }
+        
+        function formatResources(resourcesString) {
+            if (!resourcesString) return 'N/A';
+            try {
+                const resources = JSON.parse(resourcesString);
+                if (Array.isArray(resources) && resources.length > 0) {
+                    return resources.map(r => r.resourceName || r.resourceArn || JSON.stringify(r)).join(', ');
+                }
+                return JSON.stringify(resources);
+            } catch (e) {
+                return resourcesString;
+            }
+        }
+        
+        function showError(message) {
+            const container = document.getElementById('eventsContainer');
+            container.innerHTML = `<div class="error">Error: ${message}</div>`;
+        }
+        
+        // Add keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case 'f':
+                        e.preventDefault();
+                        document.getElementById('userFilter').focus();
+                        break;
+                    case 'r':
+                        e.preventDefault();
+                        refreshData();
+                        break;
+                }
+            }
+        });
+    </script>
+</body>
+</html>

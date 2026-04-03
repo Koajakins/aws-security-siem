@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AWS Security Observatory</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f1419;
+            color: #ffffff;
+            line-height: 1.6;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
+            padding: 1rem 2rem;
+            border-bottom: 2px solid #2d3748;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .nav-links {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .nav-link {
+            color: #a0aec0;
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+        
+        .nav-link:hover, .nav-link.active {
+            background: #2d3748;
+            color: #4fd1c7;
+        }
+        
+        .header h1 {
+            color: #4fd1c7;
+            font-size: 2rem;
+            font-weight: 300;
+        }
+        
+        .header p {
+            color: #a0aec0;
+            margin-top: 0.5rem;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #1a202c 0%, #2d3748 100%);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+            transition: transform 0.2s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+        
+        .stat-card h3 {
+            color: #4fd1c7;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ffffff;
+        }
+        
+        .stat-value.high { color: #f56565; }
+        .stat-value.medium { color: #ed8936; }
+        .stat-value.low { color: #48bb78; }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+        
+        .chart-container {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+        }
+        
+        .chart-title {
+            color: #4fd1c7;
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        
+        .alerts-section {
+            background: #1a202c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid #4a5568;
+        }
+        
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        
+        .section-title {
+            color: #4fd1c7;
+            font-size: 1.5rem;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #4fd1c7 0%, #38b2ac 100%);
+            color: #1a202c;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(79, 209, 199, 0.3);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .alert-item {
+            background: #2d3748;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-left: 4px solid;
+        }
+        
+        .alert-item.high { border-left-color: #f56565; }
+        .alert-item.medium { border-left-color: #ed8936; }
+        .alert-item.low { border-left-color: #48bb78; }
+        
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        
+        .alert-type {
+            font-weight: 600;
+            color: #4fd1c7;
+        }
+        
+        .alert-severity {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .alert-severity.high { background: #f56565; color: #1a202c; }
+        .alert-severity.medium { background: #ed8936; color: #1a202c; }
+        .alert-severity.low { background: #48bb78; color: #1a202c; }
+        
+        .alert-description {
+            color: #a0aec0;
+            margin-bottom: 0.5rem;
+        }
+        
+        .alert-meta {
+            font-size: 0.8rem;
+            color: #718096;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #4fd1c7;
+            padding: 2rem;
+        }
+        
+        .error {
+            background: #742a2a;
+            color: #fed7d7;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        
+        @media (max-width: 768px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .container {
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>🛡️ AWS Security Observatory</h1>
+            <p>Real-time security monitoring and threat detection for your AWS environment</p>
+        </div>
+        <div class="nav-links">
+            <a href="/" class="nav-link active">Dashboard</a>
+            <a href="/cloudtrail" class="nav-link">CloudTrail</a>
+        </div>
+    </div>
+    
+    <div class="container">
+        <!-- Statistics Cards -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <h3>High Severity Alerts</h3>
+                <div class="stat-value high" id="highAlerts">-</div>
+            </div>
+            <div class="stat-card">
+                <h3>Medium Severity Alerts</h3>
+                <div class="stat-value medium" id="mediumAlerts">-</div>
+            </div>
+            <div class="stat-card">
+                <h3>CloudTrail Events (24h)</h3>
+                <div class="stat-value" id="cloudtrailEvents">-</div>
+            </div>
+            <div class="stat-card">
+                <h3>GuardDuty Findings (24h)</h3>
+                <div class="stat-value" id="guarddutyFindings">-</div>
+            </div>
+            <div class="stat-card">
+                <h3>Recent CloudTrail Activity</h3>
+                <div class="stat-value">
+                    <a href="/cloudtrail" style="color: #4fd1c7; text-decoration: none;">View Details →</a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Charts -->
+        <div class="charts-grid">
+            <div class="chart-container">
+                <div class="chart-title">Alert Types Distribution</div>
+                <div id="alertTypesChart"></div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">Top Source IPs</div>
+                <div id="sourceIpsChart"></div>
+            </div>
+        </div>
+        
+        <!-- Recent Alerts -->
+        <div class="alerts-section">
+            <div class="section-header">
+                <h2 class="section-title">Recent Security Alerts</h2>
+                <button class="btn" onclick="collectData()" id="collectBtn">
+                    🔄 Collect New Data
+                </button>
+            </div>
+            <div id="alertsList">
+                <div class="loading">Loading alerts...</div>
+            </div>
+        </div>
+        
+        <!-- Recent CloudTrail Activity -->
+        <div class="alerts-section" style="margin-top: 2rem;">
+            <div class="section-header">
+                <h2 class="section-title">Recent CloudTrail Activity</h2>
+                <a href="/cloudtrail" class="btn">📊 View All Events</a>
+            </div>
+            <div id="recentCloudTrail">
+                <div class="loading">Loading recent activity...</div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Global state
+        let isCollecting = false;
+        
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            loadDashboardData();
+            // Auto-refresh every 5 minutes
+            setInterval(loadDashboardData, 5 * 60 * 1000);
+        });
+        
+        async function loadDashboardData() {
+            try {
+                // Load statistics
+                const statsResponse = await fetch('/api/stats');
+                const stats = await statsResponse.json();
+                updateStats(stats);
+                
+                // Load alerts
+                const alertsResponse = await fetch('/api/alerts');
+                const alerts = await alertsResponse.json();
+                updateAlerts(alerts);
+                
+                // Load recent CloudTrail events
+                const cloudtrailResponse = await fetch('/api/cloudtrail?limit=10');
+                const cloudtrailData = await cloudtrailResponse.json();
+                updateRecentCloudTrail(cloudtrailData.events || []);
+                
+                // Update charts
+                updateCharts(stats);
+                
+            } catch (error) {
+                console.error('Failed to load dashboard data:', error);
+                showError('Failed to load dashboard data');
+            }
+        }
+        
+        function updateStats(stats) {
+            document.getElementById('highAlerts').textContent = stats.alerts_by_severity?.high || 0;
+            document.getElementById('mediumAlerts').textContent = stats.alerts_by_severity?.medium || 0;
+            document.getElementById('cloudtrailEvents').textContent = stats.cloudtrail_events_24h || 0;
+            document.getElementById('guarddutyFindings').textContent = stats.guardduty_findings_24h || 0;
+        }
+        
+        function updateAlerts(alerts) {
+            const alertsList = document.getElementById('alertsList');
+            
+            if (alerts.length === 0) {
+                alertsList.innerHTML = '<div class="loading">No recent alerts found</div>';
+                return;
+            }
+            
+            const alertsHtml = alerts.map(alert => `
+                <div class="alert-item ${alert.severity}">
+                    <div class="alert-header">
+                        <span class="alert-type">${alert.alert_type.replace('_', ' ').toUpperCase()}</span>
+                        <span class="alert-severity ${alert.severity}">${alert.severity}</span>
+                    </div>
+                    <div class="alert-description">${alert.description}</div>
+                    <div class="alert-meta">
+                        ${alert.source_ip ? `Source IP: ${alert.source_ip} | ` : ''}
+                        ${alert.risk_score ? `Risk Score: ${alert.risk_score} | ` : ''}
+                        Created: ${new Date(alert.created_at).toLocaleString()}
+                    </div>
+                </div>
+            `).join('');
+            
+            alertsList.innerHTML = alertsHtml;
+        }
+        
+        function updateCharts(stats) {
+            // Alert Types Pie Chart
+            if (stats.alert_types && Object.keys(stats.alert_types).length > 0) {
+                const alertTypesData = [{
+                    values: Object.values(stats.alert_types),
+                    labels: Object.keys(stats.alert_types).map(type => 
+                        type.replace('_', ' ').toUpperCase()
+                    ),
+                    type: 'pie',
+                    marker: {
+                        colors: ['#f56565', '#ed8936', '#4fd1c7', '#48bb78', '#9f7aea']
+                    }
+                }];
+                
+                Plotly.newPlot('alertTypesChart', alertTypesData, {
+                    paper_bgcolor: 'transparent',
+                    plot_bgcolor: 'transparent',
+                    font: { color: '#ffffff' },
+                    showlegend: true,
+                    legend: { font: { color: '#ffffff' } }
+                }, {displayModeBar: false});
+            }
+            
+            // Top Source IPs Bar Chart
+            if (stats.top_source_ips && stats.top_source_ips.length > 0) {
+                const sourceIpsData = [{
+                    x: stats.top_source_ips.map(item => item.ip),
+                    y: stats.top_source_ips.map(item => item.count),
+                    type: 'bar',
+                    marker: { color: '#4fd1c7' }
+                }];
+                
+                Plotly.newPlot('sourceIpsChart', sourceIpsData, {
+                    paper_bgcolor: 'transparent',
+                    plot_bgcolor: 'transparent',
+                    font: { color: '#ffffff' },
+                    xaxis: { color: '#ffffff' },
+                    yaxis: { color: '#ffffff' }
+                }, {displayModeBar: false});
+            }
+        }
+        
+        async function collectData() {
+            if (isCollecting) return;
+            
+            isCollecting = true;
+            const collectBtn = document.getElementById('collectBtn');
+            collectBtn.disabled = true;
+            collectBtn.textContent = '🔄 Collecting...';
+            
+            try {
+                const response = await fetch('/api/collect', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showSuccess(`Collected ${result.collected.cloudtrail_events} CloudTrail events, ${result.collected.guardduty_findings} GuardDuty findings, and generated ${result.alerts_generated} alerts`);
+                    // Refresh dashboard data
+                    setTimeout(loadDashboardData, 2000);
+                } else {
+                    showError(result.error || 'Collection failed');
+                }
+                
+            } catch (error) {
+                console.error('Collection failed:', error);
+                showError('Failed to collect data');
+            } finally {
+                isCollecting = false;
+                collectBtn.disabled = false;
+                collectBtn.textContent = '🔄 Collect New Data';
+            }
+        }
+        
+        function showError(message) {
+            const alertsList = document.getElementById('alertsList');
+            alertsList.innerHTML = `<div class="error">Error: ${message}</div>` + alertsList.innerHTML;
+        }
+        
+        function showSuccess(message) {
+            const alertsList = document.getElementById('alertsList');
+            alertsList.innerHTML = `<div style="background: #2f855a; color: #c6f6d5; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">Success: ${message}</div>` + alertsList.innerHTML;
+        }
+        
+        function updateRecentCloudTrail(events) {
+            const recentCloudTrail = document.getElementById('recentCloudTrail');
+            
+            if (events.length === 0) {
+                recentCloudTrail.innerHTML = '<div class="loading">No recent CloudTrail events found</div>';
+                return;
+            }
+            
+            const eventsHtml = events.slice(0, 5).map(event => `
+                <div class="alert-item low">
+                    <div class="alert-header">
+                        <span class="alert-type">${event.event_name || 'Unknown Event'}</span>
+                        <span class="alert-severity low">${event.user_name || 'Unknown User'}</span>
+                    </div>
+                    <div class="alert-description">
+                        ${event.event_source || 'Unknown Source'} | 
+                        Source IP: ${event.source_ip || 'Unknown'} | 
+                        Region: ${event.aws_region || 'Unknown'}
+                    </div>
+                    <div class="alert-meta">
+                        Time: ${new Date(event.event_time).toLocaleString()}
+                    </div>
+                </div>
+            `).join('');
+            
+            recentCloudTrail.innerHTML = eventsHtml;
+        }
+    </script>
+</body>
+</html>

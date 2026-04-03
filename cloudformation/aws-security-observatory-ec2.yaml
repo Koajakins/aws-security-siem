@@ -1,0 +1,413 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS Security Observatory - EC2 Deployment with Read-Only IAM Role'
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues:
+      - t3.small
+      - t3.medium
+      - t3.large
+      - t3.xlarge
+    Description: EC2 instance type for the Security Observatory
+  
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: EC2 Key Pair for SSH access (optional)
+    Default: ''
+  
+  AllowedCIDR:
+    Type: String
+    Default: '0.0.0.0/0'
+    Description: CIDR block allowed to access the dashboard (restrict this!)
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+  
+  OpenAIApiKey:
+    Type: String
+    Description: OpenAI API Key for AI analysis (optional)
+    Default: ''
+    NoEcho: true
+
+Resources:
+  # VPC and Networking (if you don't have existing VPC)
+  SecurityObservatoryVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-VPC
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SecurityObservatoryVPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-PublicSubnet
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-IGW
+
+  AttachGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref SecurityObservatoryVPC
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref SecurityObservatoryVPC
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-PublicRT
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachGateway
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  # Security Groups
+  SecurityObservatorySecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for AWS Security Observatory
+      VpcId: !Ref SecurityObservatoryVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AllowedCIDR
+          Description: SSH access
+        - IpProtocol: tcp
+          FromPort: 5000
+          ToPort: 5000
+          CidrIp: !Ref AllowedCIDR
+          Description: Security Observatory Dashboard
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: All outbound traffic
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-SG
+
+  # IAM Role with Read-Only Security Permissions
+  SecurityObservatoryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: SecurityObservatory-ReadOnlyRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/ReadOnlyAccess
+      Policies:
+        - PolicyName: SecurityObservatoryPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # CloudTrail permissions
+              - Effect: Allow
+                Action:
+                  - cloudtrail:LookupEvents
+                  - cloudtrail:DescribeTrails
+                  - cloudtrail:GetTrailStatus
+                Resource: '*'
+              
+              # GuardDuty permissions
+              - Effect: Allow
+                Action:
+                  - guardduty:ListDetectors
+                  - guardduty:ListFindings
+                  - guardduty:GetFindings
+                  - guardduty:GetDetector
+                Resource: '*'
+              
+              # Security Hub permissions
+              - Effect: Allow
+                Action:
+                  - securityhub:GetFindings
+                  - securityhub:DescribeHub
+                  - securityhub:GetInsightResults
+                Resource: '*'
+              
+              # Inspector permissions
+              - Effect: Allow
+                Action:
+                  - inspector2:ListFindings
+                  - inspector2:BatchGetAccountStatus
+                Resource: '*'
+              
+              # Access Analyzer permissions
+              - Effect: Allow
+                Action:
+                  - access-analyzer:ListAnalyzers
+                  - access-analyzer:ListFindings
+                Resource: '*'
+              
+              # Config permissions
+              - Effect: Allow
+                Action:
+                  - config:GetComplianceSummaryByConfigRule
+                  - config:GetComplianceDetailsByConfigRule
+                  - config:DescribeConfigRules
+                Resource: '*'
+              
+              # VPC Flow Logs permissions
+              - Effect: Allow
+                Action:
+                  - logs:DescribeLogGroups
+                  - logs:FilterLogEvents
+                Resource: '*'
+              
+              # Additional read permissions for security analysis
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeInstances
+                  - ec2:DescribeFlowLogs
+                  - iam:ListUsers
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListUserPolicies
+                  - iam:GetGroupsForUser
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketPolicy
+                  - s3:GetPublicAccessBlock
+                  - s3:GetBucketAcl
+                  - lambda:ListFunctions
+                  - lambda:GetFunction
+                  - lambda:GetPolicy
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                Resource: '*'
+
+  SecurityObservatoryInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref SecurityObservatoryRole
+
+  # EC2 Instance
+  SecurityObservatoryInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-0c02fb55956c7d316  # Amazon Linux 2023 (update for your region)
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyPair, !Ref KeyPairName, !Ref 'AWS::NoValue']
+      IamInstanceProfile: !Ref SecurityObservatoryInstanceProfile
+      SecurityGroupIds:
+        - !Ref SecurityObservatorySecurityGroup
+      SubnetId: !Ref PublicSubnet
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          yum update -y
+          yum install -y python3 python3-pip git
+
+          # Install required packages
+          pip3 install boto3 flask pandas requests python-dotenv plotly dash
+
+          # Create application directory
+          mkdir -p /opt/security-observatory
+          cd /opt/security-observatory
+
+          # Create the application files
+          cat > requirements.txt << 'EOF'
+          boto3==1.34.0
+          flask==3.0.0
+          pandas==2.1.4
+          requests==2.31.0
+          python-dotenv==1.0.0
+          plotly==5.17.0
+          dash==2.16.1
+          EOF
+
+          # Create .env file
+          cat > .env << 'EOF'
+          AWS_REGION=us-east-1
+          OPENAI_API_KEY=${OpenAIApiKey}
+          DATABASE_URL=sqlite:///security_data.db
+          FLASK_ENV=production
+          FLASK_PORT=5000
+          EOF
+
+          # Create directory structure
+          mkdir -p src/{collectors,processors,storage,dashboard/templates}
+
+          # Create main application file
+          cat > src/main.py << 'EOF'
+          #!/usr/bin/env python3
+          import os
+          import logging
+          from dotenv import load_dotenv
+          from collectors.aws_collector import AWSCollector
+          from processors.security_analyzer import SecurityAnalyzer
+          from storage.database import Database
+          from dashboard.app import create_app
+
+          load_dotenv()
+
+          logging.basicConfig(
+              level=logging.INFO,
+              format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+          )
+          logger = logging.getLogger(__name__)
+
+          def main():
+              logger.info("Starting AWS Security Observability Pipeline")
+              
+              db = Database()
+              collector = AWSCollector()
+              analyzer = SecurityAnalyzer()
+              
+              app = create_app(db)
+              
+              logger.info("System initialized successfully")
+              logger.info("Dashboard available at http://0.0.0.0:5000")
+              
+              app.run(
+                  host='0.0.0.0',
+                  port=int(os.getenv('FLASK_PORT', 5000)),
+                  debug=False
+              )
+
+          if __name__ == "__main__":
+              main()
+          EOF
+
+          # Install application
+          pip3 install -r requirements.txt
+
+          # Create systemd service
+          cat > /etc/systemd/system/security-observatory.service << 'EOF'
+          [Unit]
+          Description=AWS Security Observatory
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=ec2-user
+          WorkingDirectory=/opt/security-observatory
+          Environment=PATH=/usr/local/bin:/usr/bin:/bin
+          ExecStart=/usr/bin/python3 src/main.py
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+          EOF
+
+          # Set permissions
+          chown -R ec2-user:ec2-user /opt/security-observatory
+
+          # Enable and start service
+          systemctl daemon-reload
+          systemctl enable security-observatory
+          systemctl start security-observatory
+
+          # Create a simple health check
+          echo "Security Observatory installation completed" > /var/log/security-observatory-install.log
+      Tags:
+        - Key: Name
+          Value: SecurityObservatory-Instance
+        - Key: Purpose
+          Value: SecurityMonitoring
+
+  # CloudWatch Log Group for application logs
+  SecurityObservatoryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/ec2/security-observatory
+      RetentionInDays: 30
+
+  # CloudWatch Agent Configuration (optional)
+  CloudWatchAgentConfig:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /security-observatory/cloudwatch-config
+      Type: String
+      Value: !Sub |
+        {
+          "logs": {
+            "logs_collected": {
+              "files": {
+                "collect_list": [
+                  {
+                    "file_path": "/opt/security-observatory/security_data.db",
+                    "log_group_name": "${SecurityObservatoryLogGroup}",
+                    "log_stream_name": "application-logs"
+                  }
+                ]
+              }
+            }
+          }
+        }
+
+Conditions:
+  HasKeyPair: !Not [!Equals [!Ref KeyPairName, '']]
+
+Outputs:
+  DashboardURL:
+    Description: URL to access the Security Observatory Dashboard
+    Value: !Sub 'http://${SecurityObservatoryInstance.PublicIp}:5000'
+    Export:
+      Name: !Sub '${AWS::StackName}-DashboardURL'
+
+  InstanceId:
+    Description: EC2 Instance ID
+    Value: !Ref SecurityObservatoryInstance
+    Export:
+      Name: !Sub '${AWS::StackName}-InstanceId'
+
+  PublicIP:
+    Description: Public IP address of the instance
+    Value: !GetAtt SecurityObservatoryInstance.PublicIp
+    Export:
+      Name: !Sub '${AWS::StackName}-PublicIP'
+
+  SSHCommand:
+    Description: SSH command to connect to the instance
+    Value: !If 
+      - HasKeyPair
+      - !Sub 'ssh -i ${KeyPairName}.pem ec2-user@${SecurityObservatoryInstance.PublicIp}'
+      - 'No SSH key specified'
+    Export:
+      Name: !Sub '${AWS::StackName}-SSHCommand'
+
+  SecurityRole:
+    Description: IAM Role used by the Security Observatory
+    Value: !Ref SecurityObservatoryRole
+    Export:
+      Name: !Sub '${AWS::StackName}-SecurityRole'
+
+  LogsLocation:
+    Description: CloudWatch Logs location
+    Value: !Sub 'https://console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#logsV2:log-groups/log-group/${SecurityObservatoryLogGroup}'
+    Export:
+      Name: !Sub '${AWS::StackName}-LogsLocation'

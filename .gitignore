@@ -1,0 +1,35 @@
+# Database
+*.db
+*.sqlite
+
+# Archives
+*.zip
+*.tar.gz
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# AWS credentials / secrets
+.env
+*.pem
+*.key
+
+# VS Code Local History
+.history/
+
+# Claude Code local settings
+.claude/
+
+# IDE
+.vscode/
+.idea/

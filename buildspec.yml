@@ -1,0 +1,67 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR...
+      - echo Build started on `date`
+      - echo Installing dependencies...
+      - pip3 install --upgrade pip
+      - pip3 install pytest flake8 black
+      
+  build:
+    commands:
+      - echo Build phase started on `date`
+      
+      # Code quality checks
+      - echo "Running code quality checks..."
+      - flake8 src/ --max-line-length=120 --ignore=E203,W503 || echo "Linting warnings found"
+      
+      # Security checks
+      - echo "Running security checks..."
+      - pip3 install bandit
+      - bandit -r src/ -f json -o bandit-report.json || echo "Security scan completed with warnings"
+      
+      # Run tests if they exist
+      - echo "Running tests..."
+      - if [ -d "tests" ]; then python3 -m pytest tests/ -v; else echo "No tests directory found"; fi
+      
+      # Install production dependencies
+      - echo "Installing production dependencies..."
+      - pip3 install -r requirements.txt --target ./lib
+      
+      # Prepare deployment package
+      - echo "Preparing deployment package..."
+      - cp -r src/* .
+      - cp -r lib/* . 2>/dev/null || echo "No lib directory to copy"
+      
+      # Create version info
+      - echo "Creating version info..."
+      - echo "{\"build_time\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"commit\":\"$CODEBUILD_RESOLVED_SOURCE_VERSION\",\"build_id\":\"$CODEBUILD_BUILD_ID\"}" > version.json
+      
+  post_build:
+    commands:
+      - echo Build completed on `date`
+      - echo "Build artifacts prepared for deployment"
+
+artifacts:
+  files:
+    - '**/*'
+  exclude-paths:
+    - 'tests/**/*'
+    - '.git/**/*'
+    - '.history/**/*'
+    - '__pycache__/**/*'
+    - '*.pyc'
+    - '.pytest_cache/**/*'
+    - 'lib/**/*'
+
+reports:
+  security-report:
+    files:
+      - bandit-report.json
+    file-format: 'BANDITJSON'
+  
+cache:
+  paths:
+    - '/root/.cache/pip/**/*'
