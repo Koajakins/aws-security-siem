@@ -300,3 +300,7 @@ sudo journalctl -u security-observatory -f
 **Ready for Enterprise Deployment** 🚀
 
 This Security Observatory provides enterprise-grade security monitoring with full CI/CD automation, making it perfect for production AWS environments.
+
+---
+
+> Part of my security engineering portfolio at [haggath.re](https://haggath.re)
